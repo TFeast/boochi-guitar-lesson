@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0a14">
+<title>交互式吉他教学 · 六线谱播放器</title>
+<meta name="description" content="在浏览器里逐句练习主音吉他：多机位视角、倍速播放、分轨混音、实时合成伴奏。">
+<link rel="stylesheet" href="./src/app/style.css">
+</head>
+<body>
+<div id="app">
+  <main id="stage" aria-label="演奏画面">
+    <canvas id="scene"></canvas>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+
+    <div class="chrome top">
+      <div class="spacer"></div>
+      <button id="autoCut" class="ghost" aria-pressed="false" title="按谱面自动切换主副视角">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h4l3-4 2 4h9v12H2z"/><circle cx="8" cy="13" r="3"/></svg>
+        <span>自动切镜</span>
+      </button>
+      <button id="viewsButton" class="ghost" aria-expanded="false" aria-controls="viewMenu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5.5" width="14" height="13" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>
+        <span>视角</span>
+      </button>
+      <button id="hideChrome" class="ghost icon" title="隐藏界面 · H" aria-label="隐藏界面">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+      </button>
+    </div>
+
+    <div id="viewMenu" role="dialog" aria-label="视角设置" hidden>
+      <header>
+        <b>主视角</b>
+        <p>主副画面各转各的：拖动环绕，滚轮缩放，双击回到预设。</p>
+      </header>
+      <div id="mainViews" class="grid"></div>
+      <div class="rule"></div>
+      <label class="switch">
+        <input type="checkbox" id="insetOn">
+        <span class="track" aria-hidden="true"></span>
+        <span>副画面</span>
+      </label>
+      <div id="insetViews" class="grid"></div>
+      <div class="sizer">
+        <span>副画面大小</span>
+        <input id="railSize" type="range" min="26" max="46" step="1" value="34" aria-label="副画面占画面的宽度">
+        <output id="railValue">34%</output>
+      </div>
+      <div class="rule"></div>
+      <button id="resetOrbit" class="ghost wide">回到预设机位</button>
+    </div>
+
+    <div id="caption" class="caption" aria-live="polite">
+      <small id="captionKicker">练习要点</small>
+      <b id="captionTitle"></b>
+      <p id="captionUpper"></p>
+      <p id="captionLower"></p>
+    </div>
+
+    <div class="flags">
+      <span id="mainFlag" class="flag"></span>
+    </div>
+    <span id="insetFlag" class="flag small" hidden></span>
+
+    <div id="loader" class="loader"><b>正在准备画面</b><span id="loaderNote">解压模型 · 生成运指计划</span></div>
+  </main>
+
+  <div id="bar">
+    <input id="seek" type="range" min="0" step=".001" value="0" aria-label="播放位置">
+    <div class="row">
+      <div class="transport">
+        <button id="prev" aria-label="上一句" title="上一句 · ←">
+          <svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h2.3v16H4zm15 0L7 12l12 8Z"/></svg>
+        </button>
+        <button id="play" aria-label="播放" aria-pressed="false" title="播放或暂停 · 空格">
+          <svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M6 3.3a.8.8 0 0 1 1.2-.7l14 8.7a.8.8 0 0 1 0 1.4l-14 8.7A.8.8 0 0 1 6 21Z"/><path class="on" d="M5 4h5v16H5zm9 0h5v16h-5Z"/></svg>
+        </button>
+        <button id="next" aria-label="下一句" title="下一句 · →">
+          <svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4h-2.3v16H20zM5 4l12 8-12 8Z"/></svg>
+        </button>
+      </div>
+      <div class="clock"><span id="elapsed">00:00</span><span class="dim"> / <span id="length">03:49</span></span></div>
+      <div class="beats" id="beats" aria-label="当前拍位"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+      <div class="meta">
+        <span id="sectionName" class="tag">预备</span>
+        <span id="barNumber" class="num">001</span>
+        <span id="tempo" class="num dim">193 BPM</span>
+      </div>
+      <div class="spacer"></div>
+      <div class="speed" role="group" aria-label="播放倍数">
+        <small>倍速</small>
+        <div id="speedChips" class="chips"></div>
+        <input id="speedFine" type="range" min=".2" max="1.5" step=".05" value="1" aria-label="倍速微调">
+        <output id="speedValue">1.00×</output>
+      </div>
+      <button id="mixerButton" class="ghost" aria-expanded="false" aria-controls="mixer" title="分轨混音 · X">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6m0 5v7M12 3v11m0 5v2M19 3v2m0 5v11M3 9h4v5H3ZM10 14h4v5h-4ZM17 5h4v5h-4Z"/></svg>
+        <span>混音</span>
+      </button>
+    </div>
+  </div>
+
+  <section id="sheet" aria-label="六线谱">
+    <div class="sheet-head">
+      <b>六线谱</b>
+      <span>↓ 下拨 · ↑ 上拨 · P 勾弦 · H 击弦 · S 滑音 · B 推弦 · × 闷音 · PM 掌根制音 · PH 人工泛音</span>
+      <span class="dim">1 弦最细 · 0 为空弦</span>
+    </div>
+    <canvas id="tab" width="1920" height="339"></canvas>
+  </section>
+</div>
+
+<aside id="mixer" aria-label="分轨混音" hidden>
+  <header>
+    <b>分轨混音</b>
+    <button id="mixerClose" aria-label="关闭混音面板">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div id="strips" class="strips"></div>
+  <div class="mixer-foot">
+    <label class="file">
+      <input type="file" id="localAudio" accept="audio/*">
+      <span>载入本地伴奏</span>
+    </label>
+    <button id="practice" class="ghost wide" aria-pressed="false" title="只关掉主音，鼓和贝斯继续">跟弹模式 · 关掉主音</button>
+    <button id="clearMutes" class="ghost wide">取消所有静音</button>
+    <p>音频全部由谱面实时合成，仓库不含原曲录音。这里的文件只留在你自己的浏览器里。</p>
+    <p>空格 播放／暂停 · ← → 逐句 · ↑ ↓ 调速 · 1–8 主视角 · V 视角 · X 混音 · C 自动切镜 · H 隐藏界面 · R 回到预设机位</p>
+  </div>
+</aside>
+
+<button id="back" aria-label="显示界面" title="显示界面 · H" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 14 7-7 7 7"/></svg>
+</button>
+
+<script type="module" src="./src/app/main.js"></script>
+</body>
+</html>
