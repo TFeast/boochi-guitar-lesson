@@ -1,4 +1,5 @@
 import { createStage } from '../lesson/stage.js'
+import { dragView } from '../lesson/orbit.js'
 import { notation } from '../lesson/tab.js'
 import { lessons, sections, beat, total, bpm } from '../lesson/lesson.js'
 import { paper, overlay } from './paper.js'
@@ -206,27 +207,34 @@ function panelUnder(e) {
 
 function bindOrbit() {
   let drag = null
-  const limit = 1.15
+  scene.addEventListener('contextmenu', e => e.preventDefault())
   scene.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return
+    if (drag || (e.button !== 0 && e.button !== 2)) return
+    if (e.button === 2) e.preventDefault()
     scene.setPointerCapture(e.pointerId)
     scene.classList.add('dragging')
     const { id, rect } = panelUnder(e)
-    const spin = stage.orbit.of(id)
-    drag = { id, rect, x: e.clientX, y: e.clientY, yaw: spin.yaw, pitch: spin.pitch }
+    drag = { id, rect, pointer: e.pointerId, pan: e.button === 2, x: e.clientX, y: e.clientY }
   })
   scene.addEventListener('pointermove', e => {
-    if (!drag) return
-    const spin = stage.orbit.of(drag.id)
-    const w = Math.max(120, drag.rect.w), h = Math.max(120, drag.rect.h)
-    // A quarter turn across the panel width matches the feel of the venue
-    // camera, and pitch is capped so an overhead shot cannot flip over.
-    spin.yaw = drag.yaw + (e.clientX - drag.x) / w * Math.PI * .5
-    spin.pitch = clamp(drag.pitch + (e.clientY - drag.y) / h * Math.PI * .4, -limit, limit)
+    if (drag?.pointer !== e.pointerId) return
+    if (!(e.buttons & (drag.pan ? 2 : 1))) return release()
+    const sign = e.pointerType === 'touch' ? -1 : 1
+    dragView(stage.orbit.of(drag.id), sign * (e.clientX - drag.x), sign * (e.clientY - drag.y), drag.rect, drag.pan)
+    drag.x = e.clientX
+    drag.y = e.clientY
   })
-  const release = () => { drag = null; scene.classList.remove('dragging') }
+  function release(e) {
+    if (!drag || (e?.pointerId != null && e.pointerId !== drag.pointer)) return
+    const { pointer } = drag
+    drag = null
+    scene.classList.remove('dragging')
+    if (scene.hasPointerCapture(pointer)) scene.releasePointerCapture(pointer)
+  }
   scene.addEventListener('pointerup', release)
   scene.addEventListener('pointercancel', release)
+  scene.addEventListener('lostpointercapture', release)
+  window.addEventListener('blur', release)
   scene.addEventListener('wheel', e => {
     e.preventDefault()
     const spin = stage.orbit.of(panelUnder(e).id)

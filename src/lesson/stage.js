@@ -6,7 +6,9 @@ import { createLeadPlayer } from '../model/motion/lead-player.mjs'
 import { liveArrangement } from '../performance/ano/set.js'
 import { fretCenter, dotZ, inlayFrets } from '../performance/lead/fingering.js'
 import { planLead } from '../performance/lead/tablature.js'
-import { VIEWS, viewById } from '../app/views.js'
+import { viewById } from '../app/views.js'
+import { makeOrbit, orbitFrame } from './orbit.js'
+export { makeOrbit } from './orbit.js'
 
 const V = (...p) => new T.Vector3(...p)
 export const DURATION = 229
@@ -76,18 +78,6 @@ export function frameRects(width, height, { inset = null, rail = .34 } = {}) {
     rail: w,
     main: { x: 0, y: 0, w: width - w, h: height },
     inset: { x: width - w, y: 0, w, h }
-  }
-}
-
-// Per-view orbit written by the pointer controller. Rotations happen inside the
-// preset's own basis, so a tilted shot such as `side` still drags naturally.
-export function makeOrbit() {
-  const reset = () => ({ yaw: 0, pitch: 0, zoom: 1 })
-  const map = new Map(VIEWS.map(v => [v.id, reset()]))
-  return {
-    of: id => map.get(id) ?? reset(),
-    reset: id => { map.set(id, reset()) },
-    resetAll() { for (const id of map.keys()) map.set(id, reset()) }
   }
 }
 
@@ -167,27 +157,18 @@ export async function createStage({ canvas, modelUrl = 'assets/bocchi.bin', qual
     }
     const base = view.frame(framing)
     const spin = free ?? orbit.of(view.id)
-    let dir = base.dir.clone().normalize()
-    let up = base.up.clone().normalize()
-    up.addScaledVector(dir, -up.dot(dir))
-    if (up.lengthSq() < 1e-6) up.set(0, 1, 0).addScaledVector(dir, -dir.y)
-    up.normalize()
-    const right = new T.Vector3().crossVectors(up, dir).normalize()
-    const q = new T.Quaternion().setFromAxisAngle(up, spin.yaw)
-      .premultiply(new T.Quaternion().setFromAxisAngle(right, spin.pitch))
-    dir.applyQuaternion(q); up.applyQuaternion(q)
-    const span = base.span * spin.zoom * (view.world ? 1 : f.scale)
+    const { target, dir, up, span } = orbitFrame(base, spin, view.world ? 1 : f.scale)
     camera.up.copy(up); camera.aspect = ratio; camera.fov = base.fov
     const dist = span / ratio / (2 * Math.tan(camera.fov * Math.PI / 360))
-    camera.position.copy(base.target).add(dir.setLength(dist))
-    camera.lookAt(base.target); camera.updateProjectionMatrix()
+    camera.position.copy(target).add(dir.setLength(dist))
+    camera.lookAt(target); camera.updateProjectionMatrix()
     // Rects are CSS pixels: the renderer multiplies them by its own pixel ratio.
     const gy = height - rect.y - rect.h
     renderer.setScissorTest(true)
     renderer.setViewport(rect.x, gy, rect.w, rect.h)
     renderer.setScissor(rect.x, gy, rect.w, rect.h)
     renderer.render(scene, camera)
-    return { marks: view.marks ? fretMarks(point, camera, rect) : [], camera, target: base.target, rect }
+    return { marks: view.marks ? fretMarks(point, camera, rect) : [], camera, target, rect }
   }
 
   // Badges hang off the bass edge of the board, at the inlay dot: the middle of

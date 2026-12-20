@@ -1,5 +1,5 @@
-// Solve the existing lesson score on its reference skeleton, then retarget its
-// exact fingertip, pick and guitar positions onto the dressed performer.
+// Solve the lesson score on its reference skeleton, then retarget its
+// exact fingertip, pick and guitar positions onto the dressed figure.
 import { Bone, Group, Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
 import bind from './lead-bind.json' with {type:'json'}
 import { bodyRig } from '../../performance/lead/rig.js'
@@ -9,9 +9,11 @@ import { blackCustom } from '../../performance/lead/instrument.js'
 import { beat } from '../../performance/score.js'
 import { arm, bandArm, hang, leadBody } from './retarget.mjs'
 import { world } from './kinematics.mjs'
-import { leadHarness } from './harness.mjs'
+import { leadHarness, bindStrapHair } from './harness.mjs'
 import { bindContact } from './contact.mjs'
-import { bindSleeves } from './sleeves.mjs'
+import { bindSleeves, skinning } from './sleeves.mjs'
+import { bindElbows } from './elbow.mjs'
+import {liveHands} from '../../performance/lead/live-hands.js'
 
 function reference(arrangement,figure) {
   const root=new Group(), names=new Map()
@@ -55,7 +57,10 @@ export function createLeadPlayer(figure,arrangement,parent) {
   const rest=rig.bones.map(j=>[j.position.clone(),j.quaternion.clone()])
   const guides=rig.bones.filter(j=>j.name.includes('_half')).map(j=>[j,rig.names[j.name.replace('_half','')]])
   const hair=rig.bones.filter(j=>j.name.startsWith('hair_'))
-  const updateSleeves=bindSleeves(actor),contact=bindContact(actor,figure)
+  const skin=skinning(actor),updateSleeves=bindSleeves(actor,skin),contact=bindContact(actor,figure)
+  const settleElbows=bindElbows(actor,skin)
+  const settleHair=bindStrapHair(actor,skin,gear.strap.strap)
+  const hands=liveHands(figure,parent,b)
   // The six skirt bones on this costume are already thigh children. Their
   // delayed weights are baked; the post-skin back-of-guitar field moves
   // the skirt, undershorts and actual thigh together under deep flexion.
@@ -83,8 +88,11 @@ export function createLeadPlayer(figure,arrangement,parent) {
     gear.update({...f,rotation:fit.rotation,origin:fit.origin.clone().divideScalar(fit.scale)})
     parent.updateWorldMatrix(true,true)
     updateSleeves()
+    settleElbows()
+    settleHair()
     contact.dress({instrument:gear.guitar,role:'lead'})
+    hands.update()
     return {...f,origin:fit.origin,rotation:fit.rotation,scale:fit.scale,contacts,instrument:gear.guitar}
   }
-  return {sample}
+  return {sample,hands,dispose:hands.restore}
 }

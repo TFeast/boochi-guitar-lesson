@@ -181,16 +181,29 @@ function harness(root,bones,route){
     guitar(wire[1],.156,.052,-.023)
     guitar(wire[2],.163,.048,.009)
     guitar(wire[3],.184,.004,.078)
-    route?.(anchors,wire,f,shoulder)
+    const shoulderFrame=route?.(anchors,wire,f,shoulder)
+    const lockAxis=v(0,1,0).applyQuaternion(f.rotation)
+    const backStart=rows*(shoulderFrame ? .58 : .54)
     for(let i=0;i<rows;i++){
       const u=i/(rows-1)
       sample(path,u)
       w.set(1,0,0)
-      if(i>rows*.54)w.copy(a)
+      if(shoulderFrame)w.applyQuaternion(shoulderFrame)
+      if(i>backStart)w.copy(a)
       a.copy(w).addScaledVector(direction,-w.dot(direction)).normalize()
+      if(shoulderFrame){
+        // Roll with the slope of the shoulder and parallel-transport down the back.
+        if(i<=backStart)a.applyAxisAngle(direction,.55*T.MathUtils.smoothstep(u,.19,.33))
+        // Flatten the leather along the end faces at the two strap pins.
+        if(i<14||i>rows-10){
+          const pin=i<14?1-T.MathUtils.smoothstep(i,2,14):T.MathUtils.smoothstep(i,rows-10,rows-2)
+          w.crossVectors(direction,lockAxis).normalize().multiplyScalar(i<14?1:-1)
+          a.lerp(w,pin).normalize()
+        }
+      }
       n.crossVectors(a,direction)
-      if(i===8){
-        buckle.position.copy(pos).addScaledVector(n,.0023)
+      if(i===(shoulderFrame ? 17 : 8)){
+        buckle.position.copy(pos).addScaledVector(n,shoulderFrame ? .003 : .0023)
         buckle.quaternion.setFromRotationMatrix(axis.makeBasis(a,direction,n))
       }
       const width=Math.min(1,.49+Math.min(u,1-u)*7)
@@ -198,6 +211,18 @@ function harness(root,bones,route){
         const [x,z]=canvas[j]
         const k=i*sides+j
         w.copy(pos).addScaledVector(a,x*width).addScaledVector(n,z)
+        position.setXYZ(k,w.x,w.y,w.z)
+      }
+    }
+    // The rigid slider holds the webbing flat for the height of its slots.
+    if(shoulderFrame){
+      direction.setFromMatrixColumn(axis,1)
+      n.setFromMatrixColumn(axis,2)
+      for(let i=13;i<=22;i++)for(let j=0;j<sides;j++){
+        const k=i*sides+j
+        w.fromBufferAttribute(position,k).sub(buckle.position)
+        const fall=1-T.MathUtils.smoothstep(Math.abs(w.dot(direction)),.015,.029)
+        w.addScaledVector(n,fall*(canvas[j][1]-.003-w.dot(n))).add(buckle.position)
         position.setXYZ(k,w.x,w.y,w.z)
       }
     }

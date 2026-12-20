@@ -50,16 +50,26 @@ export function leadBody(rig,d,b,f){
 // 三节指骨须朝琴面外侧屈曲。只靠末端迭代时，短掌在近把位
 // 有两组都能到达的解，其中一组会让远端指节反折到指板里。
 // 在同一弯曲面内协同弯曲两个指间关节，保留原来的接触点和各节骨长。
-function pressArc(p,links,source,goal,fit){
+function pressArc(p,links,source,goal,fit,weight){
  const [a,b,c]=links,start=p[0],d=goal.distanceTo(start)
  const span=axis(start,goal)
  const lift=v(0,0,1).applyQuaternion(fit.rotation).projectOnPlane(span)
  const curve=dist(source[0],source[1]).add(dist(source[3],source[2])).projectOnPlane(span)
  lift.addScaledVector(curve,.26/Math.max(.008,curve.length()))
+ let bend=.67
+ if(weight<1){
+   // 松弦时连同屈角比例和弯曲面一起过渡，避免按压力过零时末节跳动。
+   const ray=axis(start,p[3]),first=axis(start,p[1]),middle=axis(p[1],p[2])
+   const flex=first.angleTo(middle)
+   if(flex>1e-5){
+     bend=MathUtils.lerp(middle.angleTo(axis(p[2],p[3]))/flex,bend,weight)
+     const hover=first.projectOnPlane(ray).normalize().applyQuaternion(orient(ray,span))
+     lift.normalize().lerp(hover,1-weight)
+   }
+ }
  if(lift.lengthSq()<1e-6||d<1e-5)return false
  lift.normalize()
  const {cos,sin}=Math
- const bend=.67
  function distance(t){
    return a*a+b*b+c*c+2*(a*b*cos(t)+b*c*cos(t*bend)+a*c*cos(t*(1+bend)))
  }
@@ -79,7 +89,7 @@ function pressArc(p,links,source,goal,fit){
 }
 
 // 复用舞台指节折角。仅当指长或指根间距与标定手不同，才迭代修正到接触点。
-function digit(rig,id,index,source,goal,tuck,wide,fit){
+function digit(rig,id,index,source,goal,tuck,wide,fit,pressure){
  const digit=digits[index]
  const bones=[1,2,3].map(j=>rig.names[digit+'_0'+j+id])
  const links=[bones[1].position,bones[2].position,v(...bones[2].userData.tip)]
@@ -100,10 +110,17 @@ function digit(rig,id,index,source,goal,tuck,wide,fit){
  }
  if(goal){
    const total=lengths[0]+lengths[1]+lengths[2]
+   // 臂长匹配不代表指长相同。主音手的小指中节更长，末端迭代会
+   // 把多出的长度折向琴桥，再把指尖反折回来。两处指节共用弯曲面。
+   const leadPinky=fit?.native&&fit.pick&&id==='L'&&digit==='pinky'
+   const arc=leadPinky||(fit&&!fit.native&&id==='L'&&index<4)
+   // 只在悬空到落弦之间混合。进入按实区间后完全锁定原谱的指尖。
+   const weight=leadPinky?MathUtils.smoothstep(pressure,0,.75):1
+   if(weight<1)goal=p[3].clone().lerp(goal,weight)
    if(start.distanceTo(goal)>=total){
      const dir=axis(start,goal)
      for(let j=0;j<3;j++)p[j+1].copy(p[j]).addScaledVector(dir,lengths[j])
-   }else if(!(fit&&!fit.native&&id==='L'&&index<4&&pressArc(p,lengths,source,goal,fit))){
+   }else if(!(arc&&pressArc(p,lengths,source,goal,fit,weight))){
      for(let r=0;r<10&&p[3].distanceToSquared(goal)>1e-14;r++){
        p[3].copy(goal)
        for(let j=2;j>=0;j--)p[j].sub(p[j+1]).setLength(lengths[j]).add(p[j+1])
@@ -204,7 +221,7 @@ export function arm(rig,id,src,goal,pressed,fit){
  bend.position.addScaledVector(inside,(fit?.wide?.018:.026)*fold)
  const contacts=[]
  for(const [j,chain] of src.fingers.entries()){
-   const hit=digit(rig,id,j,chain,goals[j],tuck,fit?.wide,fit)
+   const hit=digit(rig,id,j,chain,goals[j],tuck,fit?.wide,fit,pressed[j])
    if(goals[j])contacts.push({...hit,amount:pressed[j]})
  }
  return contacts

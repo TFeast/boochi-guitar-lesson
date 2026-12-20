@@ -5,6 +5,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Vector3 } from 'three'
 import { VIEWS, viewById, DEFAULT_MAIN, DEFAULT_INSET } from '../src/app/views.js'
+import { makeOrbit, dragView, orbitFrame } from '../src/lesson/orbit.js'
 import { lessons, drills, sections, focus, beat, bar, total, bpm } from '../src/lesson/lesson.js'
 
 const problems = []
@@ -25,6 +26,34 @@ for (const v of VIEWS) {
     if (Math.abs(f.dir.clone().normalize().dot(f.up.clone().normalize())) > .999) fail(v.id + ' 在 hand=' + hand + ' 时视线与上方向共线')
     if (!(f.span > .01 && f.span < 12)) fail(v.id + ' 在 hand=' + hand + ' 时取景尺寸异常：' + f.span)
     if (!(f.fov >= 10 && f.fov <= 90)) fail(v.id + ' 焦距异常：' + f.fov)
+  }
+}
+
+// A point at the pivot should travel with the cursor at any zoom, even
+// when a tilted preset has been orbited around to its opposite side.
+const orbit = makeOrbit()
+for (const view of VIEWS) {
+  const base = view.frame({ point, front, hand: .5 })
+  for (const rect of [{ w: 960, h: 680 }, { w: 270, h: 157 }]) {
+    const spin = orbit.of(view.id)
+    const before = orbitFrame(base, spin, .94)
+    dragView(spin, 40, -25, rect, false)
+    const rotated = orbitFrame(base, spin, .94)
+    const right = before.up.clone().cross(before.dir)
+    if (rotated.dir.dot(before.up) >= 0 || rotated.dir.dot(right) >= 0) fail(view.id + ' 拖动方向错误')
+    for (const zoom of [.32, 1, 3.4]) {
+      spin.zoom = zoom
+      spin.yaw += 1.5
+      const start = orbitFrame(base, spin, .94)
+      dragView(spin, 64, -38, rect, true)
+      const end = orbitFrame(base, spin, .94)
+      const delta = start.target.sub(end.target).multiplyScalar(rect.w / end.span)
+      const dx = delta.dot(end.up.clone().cross(end.dir)), dy = -delta.dot(end.up)
+      if (Math.hypot(dx-64, dy+38, delta.dot(end.dir)) > 1e-6 || !start.dir.equals(end.dir))
+        fail(view.id + ' 平移与鼠标不同步')
+    }
+    orbit.reset(view.id)
+    if (orbit.of(view.id).pan.lengthSq() || orbit.of(view.id).zoom !== 1) fail(view.id + ' 未复位')
   }
 }
 

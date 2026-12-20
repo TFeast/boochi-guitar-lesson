@@ -1,7 +1,7 @@
-// Pose corrective for the four baked short-sleeve strips. The inlet stays
-// welded to the shirt; the cuff follows the arm. This solver never creates a
-// mesh or needs a garment pattern. All distances are in model-space metres.
+// Fit the four baked short-sleeve strips to the arms, then solve both
+// armholes and the adjacent shirt as one surface in model-space metres.
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3 } from 'three'
+import { bindShirtJoin } from './sleeve-join.mjs'
 
 const N = 52
 const { abs, cos, exp, hypot, max, min, PI, sin } = Math
@@ -13,7 +13,7 @@ const phase = Array.from({length: N}, (_, i) => [sin(2*PI*i/N), cos(2*PI*i/N)])
 const identity = new Matrix4()
 
 // A single weighted skin matrix is shared by all vertices with identical weights.
-function skinning(actor) {
+export function skinning(actor) {
   const matrices = new Map(), weights = new Map(), local = new Matrix4()
   function bone(i) {
     if (!matrices.has(i)) matrices.set(i, new Matrix4())
@@ -100,6 +100,32 @@ function cuffFrame(S, E, wrist, station, upper, k) {
   return {pos, q, blend: .08*smooth(.23,.61,angle)*smooth(tangent+.038*k,tangent,h)*smooth(-tangent-.039*k,-tangent,h)}
 }
 
+// The arm supports the upper edge. Carry the mean sleeve width into
+// the arm's cross section and let the excess hang below it. Projecting
+// onto just the first harmonic removes the baked ripples without rotating
+// the stitch line around the arm.
+function drapeCuff(rim, shoulder, axis, up, outward, front, k) {
+  const x = vector(), z = vector(), center = vector()
+  for (let i = 0; i < N; i++) {
+    const [sn,cs] = phase[i]
+    x.addScaledVector(rim[i],2*sn/N)
+    z.addScaledVector(rim[i],2*cs/N)
+    center.addScaledVector(rim[i],1/N)
+  }
+  x.projectOnPlane(axis)
+  z.projectOnPlane(axis)
+  const radius = (x.length()+z.length())*.5
+  outward.copy(x).normalize()
+  front.copy(z).addScaledVector(outward,-outward.dot(z)).normalize()
+  const reach = center.sub(shoulder).dot(axis)
+  center.copy(shoulder).addScaledVector(axis,reach)
+    .addScaledVector(up.projectOnPlane(axis),-.005*k)
+  for (let i = 0; i < N; i++) {
+    const [sn,cs] = phase[i]
+    rim[i].copy(center).addScaledVector(outward,radius*sn).addScaledVector(front,radius*cs)
+  }
+}
+
 function side(actor,skin,s) {
   const suffix = s > 0 ? 'L' : 'R'
   const panel = name => {
@@ -146,10 +172,12 @@ function side(actor,skin,s) {
       if (cuff.blend) rim[i].lerp(p.fromArray(cap.rest,3*(rimOffset+i)).sub(center).applyQuaternion(cuff.q).add(cuff.pos),cuff.blend)
       rim[i].applyMatrix4(invChest)
     }
+    const picking = s < 0
+    if (picking) drapeCuff(rim, shoulder, axis, vector().set(0,1,0).transformDirection(invChest), outward, front, k)
     const radius = .5*rim[N/4].distanceTo(rim[3*N/4])
     const handle = clamp(.76*radius,.026*k,.045*k), outer = clamp(1.17*radius,.047*k,.067*k)
     const shortage = s*(inlet[3*N/4].x-rim[3*N/4].x)+.010*k
-    const shift = s*min(.003*k,.5*(shortage+hypot(shortage,.003*k)))
+    const shift = picking ? 0 : s*min(.003*k,.5*(shortage+hypot(shortage,.003*k)))
     const rise = .005*k*smooth(.20,.60,abs(axis.z))
     const lift = smooth(-.74,-.31,axis.y), across = smooth(.64,.08,s*axis.x), gain = smooth(.14,.58,axis.z)*k
     for (let i = 0; i < N; i++) {
@@ -159,7 +187,10 @@ function side(actor,skin,s) {
     for (const panel of panels) {
       for (let row = 0; row < panel.sections.length; row++) {
         const [t,offset] = panel.sections[row], b = 1-t
-        const amp = 4*t*b, gainRow = gain*amp**1.42
+        // This arm rests on the guitar. Keep a little shoulder fullness,
+        // then let the cloth settle along the upper arm under tension.
+        const amp = 4*t*b, gainRow = gain*amp**1.42*(picking ? .32 : 1)
+        const hem = picking ? smooth(.62,.91,t) : 0
         for (let i = 0; i < N; i++) {
           const [sn,cs] = phase[i], q = .5+.5*sn, a = inlet[i]
           edge.copy(rim[i]).addScaledVector(outward,offset*k*sn).addScaledVector(front,offset*k*cs)
@@ -173,9 +204,13 @@ function side(actor,skin,s) {
           const h1 = 3*t*b*b, h2 = 3*t*t*b, w0 = b*b*b+h1, w1 = t*t*t+h2
           const tuck = exp(-(((sn+.76-.31*t)/.15)**2)-((t-.52)/.37)**2)
           const ripple = (.0014*sin(14*PI*i/N+3.3*t)-.0019*tuck)*sin(PI*t)*k*smooth(0,.06*k,dx)
+            * (picking ? smooth(.89,.45,t)*smooth(.88,-.36,sn) : 1)
           p.set(a.x*w0+edge.x*w1+s*(h1*first-h2*last+sn*ripple)+relief[i]*amp*amp+s*gainRow*.026*smooth(-.15,.94,sn)*across,
             a.y*w0+edge.y*w1-h1*fall-h2*axis.y*span+gainRow*(.008*smooth(0,1,sn)+.026*lift*smooth(-.25,.93,cs)),
             a.z*w0+edge.z*w1+h1*.003*k*cs-h2*axis.z*span+cs*ripple+gainRow*.009*cs)
+          // The inside seam is shorter than the outside one. Give the
+          // stitched band a common physical width around the entire rim.
+          if (hem) p.addScaledVector(axis,hem*(edge.dot(axis)-p.dot(axis)-b*.105*k))
           p.applyMatrix4(chest)
           panel.pos.setXYZ(row*N+i,p.x,p.y,p.z)
         }
@@ -185,10 +220,13 @@ function side(actor,skin,s) {
   }
 }
 
-export function bindSleeves(actor) {
-  const skin = skinning(actor), arms = [side(actor,skin,1),side(actor,skin,-1)]
+export function bindSleeves(actor,skin=skinning(actor)) {
+  const arms = [side(actor,skin,1),side(actor,skin,-1)]
+  const shirt = bindShirtJoin(actor,skin,N)
   const axis = vector()
   return (rest = false) => {
+    // Rebuild from the baked shirt every time, including backward seeks.
+    shirt.reset(rest)
     if (!rest) {
       // A helper shares forearm twist, not the wrist joint's swing.
       for (const tag of ['L','R']) {
@@ -201,5 +239,6 @@ export function bindSleeves(actor) {
       skin.update()
     }
     for (const arm of arms) arm(rest)
+    if (!rest) shirt.fit()
   }
 }

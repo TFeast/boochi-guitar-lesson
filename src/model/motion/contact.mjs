@@ -10,6 +10,10 @@ import {armFrame,armUniforms,armSolve,yieldTo} from './arm-contact.mjs'
 
 const {abs,max,min,sqrt,floor}=Math
 const maps=new Map(),cols=157,rows=352
+// The short picking sleeve ends above the elbow. Outside the Custom's
+// binding it needn't wrap around to the face like a wrist or long sleeve.
+const pickingEdge = Math.min(...instrumentOutline(false,true).getPoints(32).map(p=>p.x))*.001-.0062
+const edgeFade = .006
 function collider(type,broad,lower=false){
  const key=lower?type+'-lower':broad?type+'-wide':type
  if(maps.has(key))return maps.get(key)
@@ -112,7 +116,9 @@ if (inConcert > 0.5) {
     vec2 push = h*h/max(vec2(.015),delta+.03);
     float dz = mix(-push.x*limit.a,push.y*limit.g,pick);
     float dx = .192*limit.r*smoothstep(.0,.22,pick)*(1.0-smoothstep(edgeWrap,1.0,pick));
-    transformed += fromInstrument[2].xyz * dz - fromInstrument[0].xyz * dx;
+    float edge = sleeveContact.z;
+    float weight = edge < 0. ? smoothstep(edge-${edgeFade},edge,q.x) : 1.;
+    transformed += weight * (fromInstrument[2].xyz * dz - fromInstrument[0].xyz * dx);
   }
 }
 `
@@ -190,10 +196,12 @@ function bindGarment(mesh,ctx,parameters,layers,arms){
  const data=new Float32Array(P.count*4)
  const sleeves=mesh.skeleton.bones.map(b=>/^(upper_arm|forearm|elbow_roll|forearm_roll|hand)[LR]$/.test(b.name)?(b.name.endsWith('R')?1:-1):0)
  const tied=mesh.name==='腕绳'||mesh.name.includes('腕带')
+ const edge=/^(肩袖|短袖 · 回折|短袖 · 缝线|短袖 · 罗纹)\.R$/.test(mesh.name)?pickingEdge:0
  for(let i=0;i<P.count;i++){
    let arm=0
    for(let r=0;r<4;r++)arm+=W.getComponent(i,r)*sleeves[J.getComponent(i,r)]
    data[4*i]=arm
+   data[4*i+2]=edge
    if(tied)data[4*i+1]=.021*ctx.d.k
  }
  g.setAttribute('sleeveContact',new Float32BufferAttribute(data,4))
@@ -218,8 +226,9 @@ function bindGarment(mesh,ctx,parameters,layers,arms){
    point.copy(v).applyMatrix4(to)
    if(point.z<-.136)return v
    sample(parameters.instrumentLimits.value.image.data,point.x,point.y,upperCuff?0:data[4*i],point.z,delta.set(0,0,0),parameters.edgeWrap.value,parameters.wideEdge.value)
-   if(delta.x)v.addScaledVector(point.setFromMatrixColumn(from,0),delta.x)
-   if(delta.z)v.addScaledVector(point.setFromMatrixColumn(from,2),delta.z)
+   const weight=edge?step(edge-edgeFade,edge,point.x):1
+   if(delta.x)v.addScaledVector(point.setFromMatrixColumn(from,0),weight*delta.x)
+   if(delta.z)v.addScaledVector(point.setFromMatrixColumn(from,2),weight*delta.z)
    return v
  }
 }
@@ -240,7 +249,19 @@ export function bindContact(ctx,group){
  const arms=armFrame(ctx,layers)
  const lower=lowerContact(ctx,group,params)
  let type,hands
- const limit=(x,y,z,delta,arm=0)=>sample(params.instrumentLimits.value.image.data,x,y,arm,z,delta,params.edgeWrap.value,params.wideEdge.value)
+ const limit=(x,y,z,delta,arm=0)=>{
+   const coverage=sample(params.instrumentLimits.value.image.data,x,y,arm,z,delta,params.edgeWrap.value,params.wideEdge.value)
+   // The bare picking arm rests on the cap (z=0), outside the pickups.
+   // Fade out past the binding instead of wrapping the elbow like cloth.
+   if(arm===1 && x<-.080 && y>0 && y<.28){
+     const blend=step(-.080,-.112,x)*step(0,.05,y)*step(.28,.20,y)
+     const d=.001-z
+     const cap=step(pickingEdge-.036,pickingEdge,x)*max(0,d+.005)**2/max(.005,d+.010)
+     delta.x*=1-blend
+     delta.z=mix(delta.z,cap,blend)
+   }
+   return coverage
+ }
  return {
    reset(){params.inConcert.value=0},
    dispose(){params.instrumentLimits.value?.dispose();lower?.dispose()},

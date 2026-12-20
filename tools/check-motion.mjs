@@ -10,12 +10,15 @@ import { fingertip } from '../src/model/motion/kinematics.mjs'
 import { liveArrangement } from '../src/performance/ano/set.js'
 import { fretWire, stringX } from '../src/performance/lead/fingering.js'
 import { viewById } from '../src/app/views.js'
+import { checkHarness } from './check-harness.mjs'
 import { watchSleeves } from './check-sleeves.mjs'
+import { watchElbow } from './check-elbow.mjs'
 
 const packed=gunzipSync(readFileSync(new URL('../public/assets/bocchi.bin',import.meta.url)))
 const fig=makeScene(T,unpack(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength)))
 const actor=fig.userData.actor, skin=fig.getObjectByName('Skin')
 const checkSleeves=watchSleeves(fig)
+const checkElbow=watchElbow(fig)
 const player=createLeadPlayer(fig,liveArrangement(),new T.Group())
 const sample=t=>player.sample(t,new T.Vector3(-.695,1.398,.673))
 const rails=actor.rig.handRails.filter(h=>h.tag==='L')
@@ -76,4 +79,6 @@ for(const t of [0,153.22,205]){
   }
 }
 checkSleeves(sample)
+checkElbow(sample)
+for(const t of [9,20,31,157.5,160,162.5,221])checkHarness(fig,sample(t))
 console.log(`✓ v4: 12 seeks, ${hitCount} targeted fingertips, max error ${(maxError*1e3).toFixed(4)} mm; high E / fret 14 and repeat-seek geometry verified`)

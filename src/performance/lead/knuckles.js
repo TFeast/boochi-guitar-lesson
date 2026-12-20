@@ -9,7 +9,10 @@ export function bindKnuckles({bones,meshes}){
   bones.forEach((joint,id)=>{
     if(joint.group!=='fingers'||!joint.name.endsWith('.L'))return
     // Keep neighbouring fingers independent at the shared palm webs.
-    if(joint.name.endsWith('.01.L')&&!joint.name.startsWith('Thumb'))return
+    if(joint.name.endsWith('.01.L')&&!joint.name.startsWith('Thumb')){
+      if(joint.name==='Index.01.L')bones.push({...joint,name:joint.name+'Pad',group:'knuckle'})
+      return
+    }
     const chain=[joint.parent]
     for(let k=1;k<steps;k++){
       chain.push(bones.length)
@@ -35,6 +38,13 @@ export function bindKnuckles({bones,meshes}){
 }
 
 export function knucklePose(bones){
+  // A palm-oriented guide carries the inner index crease along the bend.
+  // Its displacement is zero in bind pose. Track the change in the palm's
+  // forward axis so a sideways stretch of the finger also moves the pad.
+  const pad=bones.Index01LPad?.bone,index=bones.Index01L
+  const forward=pad&&pad.position.clone().set(0,1,0)
+  const axis=pad&&forward.clone().applyQuaternion(index.rest.clone().invert())
+  if(pad)pad.quaternion.copy(index.rest)
   const turns=new Map()
   for(const child of Object.values(bones)){
     if(!bones[child.name+'Arc1'])continue
@@ -43,6 +53,10 @@ export function knucklePose(bones){
     turns.set(child,arc)
   }
   return child=>{
+    if(pad&&child===index){
+      pad.position.copy(axis).applyQuaternion(child.bone.quaternion).sub(forward)
+        .multiplyScalar(child.length).add(child.bone.position)
+    }
     const arc=turns.get(child)
     if(!arc)return
     for(let k=0;k<arc.length;k++){

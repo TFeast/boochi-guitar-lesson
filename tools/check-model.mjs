@@ -13,7 +13,7 @@ const data=unpack(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength)
 assert.equal(data.format,FORMAT)
 const group=makeScene(T,data), {rig,skeleton,d}=group.userData.actor
 const meshes=group.children.filter(m=>m.isSkinnedMesh)
-assert.equal(meshes.length,162)
+assert.equal(meshes.length,160)
 assert.equal(skeleton.bones.length,117)
 assert.equal(rig.handRails.length,8)
 assert.equal(new Set(rig.handRails.map(r=>r.tag+r.digit)).size,8)
@@ -28,6 +28,27 @@ for(const rail of rig.handRails)
 assert.equal(skin.userData.handRails,rig.handRails)
 const covered=skin.getObjectByName('体表 · 衣内')
 assert.ok(covered?.isSkinnedMesh && covered.geometry.attributes.position===skin.geometry.attributes.position)
+// The sports trousers must be one closed surface. Merely concatenating
+// three capped solids leaves a visible break on both thighs during a step.
+const pants=group.getObjectByName('运动裤 · 腰胯与裤腿').geometry
+const count=pants.attributes.position.count, indices=pants.index.array
+const parent=Int32Array.from({length:count},(_,i)=>i)
+function root(i){
+  while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
+  return i
+}
+const edges=new Set()
+for(let i=0;i<indices.length;i+=3)for(let k=0;k<3;k++){
+  const a=indices[i+k],b=indices[i+(k+1)%3]
+  assert.notEqual(a,b)
+  assert.ok(!edges.has(a*count+b),'duplicate trouser edge')
+  edges.add(a*count+b)
+  parent[root(a)]=root(b)
+}
+assert.ok(parent.every((_,i)=>root(i)===root(0)),'disconnected trouser panels')
+for(const edge of edges){
+  assert.ok(edges.has((edge%count)*count+Math.floor(edge/count)),'open trouser seam')
+}
 assert.ok(d.contactArmRadii.length===6 && d.contactArmRadii.every(r=>r>0 && r<.15))
 const expressions = new Set()
 for(const mesh of [...meshes,covered]){
