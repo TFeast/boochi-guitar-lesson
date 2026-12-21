@@ -54,7 +54,7 @@ function strip(mesh, skin, rowMapping) {
   const sections = Array.from({length: rows}, (_,j) => rowMapping(j/(rows-1)))
   const weight = Array.from({length: count}, (_,i) => skin.weight(g,i))
   const shape = new BufferGeometry(), posed = new BufferAttribute(new Float32Array(3*count), 3)
-  shape.setIndex(g.index); shape.setAttribute('position', posed)
+  shape.setIndex(g.userData.controlIndex ?? g.index); shape.setAttribute('position', posed)
   function commit(isCap) {
     shape.computeVertexNormals()
     const S = shape.attributes.normal, p = vector()

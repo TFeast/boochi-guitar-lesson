@@ -9,6 +9,7 @@ Framing, notation and mixing are all computed at runtime, so scrubbing the timel
 ## Features
 
 - **Eight camera angles**: left hand front / high three-quarter / side, top-down on the guitar, right hand at the strings, both hands in frame, full side body, front medium shot. The left side is the main view; the right column holds the sub-view on top and the coaching note for the current phrase underneath. Each panel picks its own angle, the sub-view's width is a slider in the view panel, and the whole column can be switched off. Keys `1`–`8` switch the main view.
+- **Touch screens** show a single camera. Drag with one finger to orbit, drag with two to pan, pinch to zoom, and double-tap to reset. On short landscape screens, tap 讲解 to show coaching notes.
 - **Camera controls** work independently in both panels. Drag with the left mouse button to orbit, drag with the right to pan, and scroll to zoom. Each view remembers its framing. Double-click to reset one view or press R to reset all views. The top-down view looks along the neck, so the fret markers line up into rungs and position shifts read clearly.
 - **Automatic cutting**: turns the preset angles into per-phrase edits that follow the chart. Switch it off to stay on one angle for the whole song.
 - **Speed control**: five presets (0.25 / 0.5 / 0.75 / 1 / 1.25) plus continuous 0.2–1.5 fine tuning. Tempo is applied by rescheduling the timeline, so drums and guitar slow down together and the pitch stays put.

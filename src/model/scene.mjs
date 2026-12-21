@@ -10,6 +10,8 @@ function restoreAttribute(T, a) {
 function restoreGeometry(T, m) {
   const g = new T.BufferGeometry()
   g.setIndex(new T.BufferAttribute(m.index, 1))
+  // Sleeve deformation uses the original pattern, independent of rendering LOD.
+  if (m.control) g.userData.controlIndex = new T.BufferAttribute(m.control, 1)
   for (const [name, a] of Object.entries(m.attributes)) g.setAttribute(name, restoreAttribute(T, a))
   g.morphTargetsRelative = m.relative
   for (const [name, values] of Object.entries(m.shapes))

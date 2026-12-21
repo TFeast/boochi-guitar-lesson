@@ -1,7 +1,7 @@
 import {beat,bar} from './lesson.js'
 const clamp=(x,l=0,h=1)=>Math.min(h,Math.max(l,x))
 const peach='#f64a79',purple='#5636b6',ink='#241f35',paper='#fffaf3'
-const cursor=548,margin=130,y=809,dy=38.8
+const margin=130,y=809,dy=38.8
 const finger={index:'食',middle:'中',ring:'无',little:'小'}
 const sY=s=>y+(s-1)*dy
 export function notation(events){
@@ -55,7 +55,7 @@ export function notation(events){
  const dir=n=>n.slideFrom!=null?'S':n.link==='p'?'P':n.link==='h'?'H':n.link==='/'?n.together?'S↑':'S':n.muted?'×':n.palm?'PM':n.pinch?'PH':n.bend?(Math.abs(n.t-11.956)<.01?'~':'B'):n.excursion?'S':n.dir==='down'?'↓':'↑'
  const visible=(x)=>x>margin-40&&x<1970
  const noteWidth=(f)=>f<10?30:46
- function draw(ui,t,slow=false,range=[0,229],intro=false){
+ function draw(ui,t,slow=false,range=[0,229],intro=false,cursor=548){
   const {c,box,text,line}=ui
   const offset=cursor-position(t),from=position(range[0]),to=position(range[1])
   box(0,741,1920,339,paper)

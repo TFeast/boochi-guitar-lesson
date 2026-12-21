@@ -87,7 +87,7 @@ export function bindStrapHair(actor,skin,strap){
          if(Math.abs(y)>.09||Math.abs(x)>.09)continue
          const t=T.MathUtils.clamp((x*edge.x+y*edge.y)*inv,0,1)
          const dist=(x-t*edge.x)**2+(y-t*edge.y)**2
-         move=Math.max(move,s*(a.z+t*edge.z-p.z)+.007-dist/.023)
+         move=Math.max(move,s*(a.z+t*edge.z-p.z)+.012-dist/.045)
        }
        if(move<=-.005)continue
        p.z+=s*(move>=.005?move:(move+.005)**2/.02)

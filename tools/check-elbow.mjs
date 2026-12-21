@@ -13,7 +13,10 @@ function watchArm(fig,id) {
   const skin = fig.getObjectByName('Skin')
   const {position,normal} = skin.geometry.attributes
   const [lo,hi] = d.bodyRanges['arm'+id]
-  const cols = 80, pivot = lo+40*cols
+  const cols = 80, rows = (hi-lo)/cols
+  // Map the original 70-ring measurements to the same arm stations at each LOD.
+  const ring = n => Math.round((n+1)*rows/70)-1
+  const pivot = lo+ring(40)*cols
   const arm = attr => attr.array.subarray(3*lo,3*hi)
   const rest = [position,normal].map(attr => arm(attr).slice())
   const joint = name => rig.names[name].getWorldPosition(new Vector3())
@@ -30,8 +33,8 @@ function watchArm(fig,id) {
         if (straight) assert.deepEqual(current,rest[k],'straight arm did not recover')
         // The taper now covers the proximal forearm. Keep the wrist and
         // wristband rings (the first 100–142 mm from the pivot) untouched.
-        assert.deepEqual(current.subarray(0,3*13*cols),rest[k].subarray(0,3*13*cols),'wrist changed')
-        assert.deepEqual(current.subarray(3*57*cols),rest[k].subarray(3*57*cols),'upper arm changed')
+        assert.deepEqual(current.subarray(0,3*ring(13)*cols),rest[k].subarray(0,3*ring(13)*cols),'wrist changed')
+        assert.deepEqual(current.subarray(3*ring(57)*cols),rest[k].subarray(3*ring(57)*cols),'upper arm changed')
       }
       if (straight) continue
       for (const attr of [position,normal])
@@ -43,7 +46,7 @@ function watchArm(fig,id) {
       // Measure each posed cross-section against the elbow-to-wrist axis.
       // A rounded crease alone used to leave a 5.1 mm bow at 29 seconds.
       const p = new Vector3(), center = new Vector3()
-      for (let r=13;r<=33;r++) {
+      for (let r=ring(13);r<=ring(33);r++) {
         center.set(0,0,0)
         for (let j=0;j<cols;j++) {
           center.add(skin.getVertexPosition(lo+r*cols+j,p).applyMatrix4(skin.matrixWorld))
@@ -60,7 +63,7 @@ function watchArm(fig,id) {
       let worst = 0
       for (let j=0;j<cols;j++) {
         let last,prev
-        for (let r=-9;r<=9;r++) {
+        for (let r=-Math.round(9*rows/70);r<=Math.round(9*rows/70);r++) {
           const i = pivot+j+r*cols
           const p = skin.getVertexPosition(i,new Vector3()).applyMatrix4(skin.matrixWorld).sub(e)
           if (!r) { depth.push(p.dot(inner)); width.push(p.dot(hinge)) }
@@ -71,7 +74,7 @@ function watchArm(fig,id) {
           last=p
         }
       }
-      assert.ok(worst<(id==='R'?13:12)*Math.PI/180,'sharp '+id+' elbow fold at '+t)
+      assert.ok(worst*rows/70<(id==='R'?13:12)*Math.PI/180,'sharp '+id+' elbow fold at '+t)
       if (t===29) {
         const pit=Math.max(...depth),tip=-Math.min(...depth),span=Math.max(...width)-Math.min(...width)
         assert.ok(pit>.031 && pit<.036 && tip>.028 && tip<.032,'collapsed or overfilled elbow')

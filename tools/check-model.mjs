@@ -45,7 +45,7 @@ for(let i=0;i<indices.length;i+=3)for(let k=0;k<3;k++){
   edges.add(a*count+b)
   parent[root(a)]=root(b)
 }
-assert.ok(parent.every((_,i)=>root(i)===root(0)),'disconnected trouser panels')
+assert.ok(indices.length && indices.every(i=>root(i)===root(indices[0])),'disconnected trouser panels')
 for(const edge of edges){
   assert.ok(edges.has((edge%count)*count+Math.floor(edge/count)),'open trouser seam')
 }

@@ -16,6 +16,7 @@
 
     <div class="chrome top">
       <div class="spacer"></div>
+      <button id="tips" class="ghost" aria-expanded="false" aria-controls="caption">讲解</button>
       <button id="autoCut" class="ghost" aria-pressed="false" title="按谱面自动切换主副视角">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h4l3-4 2 4h9v12H2z"/><circle cx="8" cy="13" r="3"/></svg>
         <span>自动切镜</span>
@@ -35,19 +36,21 @@
         <p>左键旋转，右键平移，滚轮缩放。双击重置当前画面。</p>
       </header>
       <div id="mainViews" class="grid"></div>
-      <div class="rule"></div>
-      <label class="switch">
-        <input type="checkbox" id="insetOn">
-        <span class="track" aria-hidden="true"></span>
-        <span>副画面</span>
-      </label>
-      <div id="insetViews" class="grid"></div>
-      <div class="sizer">
-        <span>副画面大小</span>
-        <input id="railSize" type="range" min="26" max="46" step="1" value="34" aria-label="副画面占画面的宽度">
-        <output id="railValue">34%</output>
+      <div id="secondaryControls">
+        <div class="rule"></div>
+        <label class="switch">
+          <input type="checkbox" id="insetOn">
+          <span class="track" aria-hidden="true"></span>
+          <span>副画面</span>
+        </label>
+        <div id="insetViews" class="grid"></div>
+        <div class="sizer">
+          <span>副画面大小</span>
+          <input id="railSize" type="range" min="26" max="46" step="1" value="34" aria-label="副画面占画面的宽度">
+          <output id="railValue">34%</output>
+        </div>
+        <div class="rule"></div>
       </div>
-      <div class="rule"></div>
       <button id="resetOrbit" class="ghost wide">回到预设机位</button>
     </div>
 
@@ -90,11 +93,12 @@
       <div class="spacer"></div>
       <div class="speed" role="group" aria-label="播放倍数">
         <small>倍速</small>
+        <select id="mobileSpeed" aria-label="播放倍速"></select>
         <div id="speedChips" class="chips"></div>
         <input id="speedFine" type="range" min=".2" max="1.5" step=".05" value="1" aria-label="倍速微调">
         <output id="speedValue">1.00×</output>
       </div>
-      <button id="mixerButton" class="ghost" aria-expanded="false" aria-controls="mixer" title="分轨混音 · X">
+      <button id="mixerButton" aria-label="分轨混音" class="ghost" aria-expanded="false" aria-controls="mixer" title="分轨混音 · X">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6m0 5v7M12 3v11m0 5v2M19 3v2m0 5v11M3 9h4v5H3ZM10 14h4v5h-4ZM17 5h4v5h-4Z"/></svg>
         <span>混音</span>
       </button>

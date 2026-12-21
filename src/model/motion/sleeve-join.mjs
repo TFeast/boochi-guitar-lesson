@@ -11,7 +11,7 @@ export function bindShirtJoin({d:{k},group},skin,cols){
  // Stop before the lower shirt, neck trim and folded cuffs.
  for(const mesh of group.children){
    if(!pieces.test(mesh.name))continue
-   const g=mesh.geometry,{position:P,normal:N}=g.attributes,I=g.index.array
+   const g=mesh.geometry,{position:P,normal:N}=g.attributes,I=(g.userData.controlIndex ?? g.index).array
    const cap=mesh.name.startsWith('肩袖'),collar=mesh.name==='身片 · 肩线'
    const limit=Math.min(P.count,cap?cols*17:mesh.name==='身片 · 腰身'?108*15:P.count)
    const local=[]

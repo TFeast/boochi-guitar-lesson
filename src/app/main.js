@@ -11,6 +11,7 @@ import { loadJson } from '../native/assets.js'
 const $ = id => document.getElementById(id)
 const scene = $('scene'), overlayCanvas = $('overlay'), sheet = $('tab')
 const stageBox = $('stage')
+const mobile = matchMedia('(max-width: 760px), (pointer: coarse) and (hover: none), (max-height: 500px) and (max-width: 1000px)')
 const SPEEDS = [.25, .5, .75, 1, 1.25]
 const clock = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0')
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -45,6 +46,20 @@ const app = {
 let deck = null, deckBusy = false
 const mixer = createMixer($('strips'), { apply: m => deck?.setMix(m) })
 
+const hint = $('viewMenu').querySelector('header p')
+const mouseHint = hint.textContent
+function syncLayout() {
+  document.body.classList.toggle('mobile', mobile.matches)
+  hint.textContent = mobile.matches ? '单指旋转，双指平移或缩放，双击复位。' : mouseHint
+  if (mobile.matches) $('bar').before($('caption'))
+  else stageBox.append($('caption'))
+}
+mobile.addEventListener('change', syncLayout)
+syncLayout()
+$('tips').addEventListener('click', () => {
+  const open = $('caption').classList.toggle('expanded')
+  $('tips').setAttribute('aria-expanded', String(open))
+})
 buildViewMenu()
 buildSpeedChips()
 bindRail()
@@ -68,8 +83,8 @@ function frame() {
   const shot = pickViews()
   app.shot = shot.main
   // Sharing one angle for both frames would draw the same camera twice.
-  const insetId = app.insetOn && shot.inset !== shot.main ? shot.inset : null
-  const { views, rects } = stage.render({ main: shot.main, inset: insetId, t: app.t, rail: app.rail })
+  const insetId = !mobile.matches && app.insetOn && shot.inset !== shot.main ? shot.inset : null
+  const { views, rects } = stage.render({ main: shot.main, inset: insetId, compact: mobile.matches, t: app.t, rail: app.rail })
   rects.insetId = insetId
   layout = rects
   dockRail(rects)
@@ -109,12 +124,15 @@ function cssSize() {
 // height the layout gives it, so the engraving stays legible at any window size.
 function drawSheet() {
   const w = sheet.clientWidth, h = sheet.clientHeight
+  if (!w || !h) return
   const dpr = Math.min(devicePixelRatio || 1, 2)
   if (sheet.width !== Math.round(w * dpr) || sheet.height !== Math.round(h * dpr)) {
     sheet.width = Math.round(w * dpr); sheet.height = Math.round(h * dpr)
   }
-  tabCtx.setTransform(sheet.width / 1920, 0, 0, sheet.height / 339, 0, -741 * sheet.height / 339)
-  score.draw(tabUi, app.t, false, [0, total])
+  // Show fewer upcoming notes on narrow screens without squeezing their numbers.
+  const span = mobile.matches ? Math.min(1920, 339 * w / h) : 1920
+  tabCtx.setTransform(sheet.width / span, 0, 0, sheet.height / 339, 0, -741 * sheet.height / 339)
+  score.draw(tabUi, app.t, false, [0, total], false, Math.max(200, span * 548 / 1920))
 }
 
 function paintStatus(shot, insetId) {
@@ -136,6 +154,7 @@ function paintStatus(shot, insetId) {
   const key = [section, barNumber, shot.main, insetId ?? '-', line[0]].join('|')
   if (key === lastStatus) return
   lastStatus = key
+  if (app.autoCut) syncViews()
   $('sectionName').textContent = section
   $('barNumber').textContent = '第 ' + String(barNumber).padStart(3, '0') + ' 小节'
   $('captionKicker').textContent = '练习要点'
@@ -156,7 +175,16 @@ function buildViewMenu() {
     b.title = v.hint ?? ''
     b.dataset.view = id
     b.setAttribute('role', 'radio')
-    b.addEventListener('click', () => { app[group] = id; syncViews() })
+    b.addEventListener('click', () => {
+      if (app.autoCut) {
+        Object.assign(app, pickViews())
+        app.autoCut = false
+        $('autoCut').setAttribute('aria-pressed', 'false')
+      }
+      app[group] = id
+      if (mobile.matches && !$('viewMenu').hidden) $('viewsButton').click()
+      syncViews()
+    })
     return b
   }
   $('mainViews').replaceChildren(...VIEWS.map(v => chip(v.id, 'main')))
@@ -168,8 +196,9 @@ function buildViewMenu() {
 }
 
 function syncViews() {
+  const selected = pickViews()
   for (const [group, box] of [['main', $('mainViews')], ['inset', $('insetViews')]]) {
-    for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.view === app[group]))
+    for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.view === selected[group]))
   }
   $('insetViews').setAttribute('aria-disabled', String(!app.insetOn))
   $('railSize').disabled = !app.insetOn
@@ -205,11 +234,46 @@ function panelUnder(e) {
   return inside ? { id: layout.insetId, rect: box } : { id: app.shot, rect: main }
 }
 
+function bindTouch() {
+  let previous, panel, tap
+  function sample(touches) {
+    const [a, b = a] = touches
+    return {
+      x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    }
+  }
+  function rebase(e) {
+    const points = e.targetTouches
+    if (!points.length) { previous = panel = null; return }
+    panel ??= panelUnder(points[0])
+    previous = sample(points)
+    if (points.length !== 1 || e.type !== 'touchstart') { tap = null; return }
+    if (tap && tap.id === panel.id && e.timeStamp - tap.time < 310 &&
+        Math.hypot(previous.x - tap.x, previous.y - tap.y) < 24) {
+      stage.orbit.reset(panel.id)
+      tap = null
+    } else tap = { ...previous, id: panel.id, time: e.timeStamp }
+  }
+  for (const type of ['touchstart', 'touchend', 'touchcancel']) scene.addEventListener(type, rebase)
+  scene.addEventListener('touchmove', e => {
+    if (!previous || !e.targetTouches.length) return
+    tap = null
+    const next = sample(e.targetTouches)
+    const spin = stage.orbit.of(panel.id)
+    if (previous.distance > 5 && next.distance > 5)
+      spin.zoom = clamp(spin.zoom * previous.distance / next.distance, .32, 3.4)
+    dragView(spin, next.x - previous.x, next.y - previous.y, panel.rect, e.targetTouches.length > 1)
+    previous = next
+  })
+}
+
 function bindOrbit() {
+  bindTouch()
   let drag = null
   scene.addEventListener('contextmenu', e => e.preventDefault())
   scene.addEventListener('pointerdown', e => {
-    if (drag || (e.button !== 0 && e.button !== 2)) return
+    if (e.pointerType === 'touch' || drag || (e.button !== 0 && e.button !== 2)) return
     if (e.button === 2) e.preventDefault()
     scene.setPointerCapture(e.pointerId)
     scene.classList.add('dragging')
@@ -219,8 +283,7 @@ function bindOrbit() {
   scene.addEventListener('pointermove', e => {
     if (drag?.pointer !== e.pointerId) return
     if (!(e.buttons & (drag.pan ? 2 : 1))) return release()
-    const sign = e.pointerType === 'touch' ? -1 : 1
-    dragView(stage.orbit.of(drag.id), sign * (e.clientX - drag.x), sign * (e.clientY - drag.y), drag.rect, drag.pan)
+    dragView(stage.orbit.of(drag.id), e.clientX - drag.x, e.clientY - drag.y, drag.rect, drag.pan)
     drag.x = e.clientX
     drag.y = e.clientY
   })
@@ -245,6 +308,8 @@ function bindOrbit() {
 
 /* ── transport ───────────────────────────────────────────────────── */
 function buildSpeedChips() {
+  for (let i = 4; i <= 30; i++) $('mobileSpeed').add(new Option(i / 20 + '×', i / 20))
+  $('mobileSpeed').onchange = e => setSpeed(+e.target.value)
   $('speedChips').replaceChildren(...SPEEDS.map(v => {
     const b = document.createElement('button')
     b.type = 'button'; b.textContent = v + '×'; b.dataset.speed = v
@@ -260,6 +325,7 @@ function setSpeed(value) {
   app.speed = clamp(value, .2, 1.5)
   $('speedValue').textContent = app.speed.toFixed(2) + '×'
   $('speedFine').value = app.speed
+  $('mobileSpeed').value = $('speedFine').value
   $('tempo').textContent = (bpm * app.speed).toFixed(1) + ' BPM'
   for (const b of $('speedChips').children) b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.speed - app.speed) < .001))
   deck?.setSpeed(app.speed)

@@ -73,7 +73,9 @@ function backdrop() {
 export function frameRects(width, height, { inset = null, rail = .34 } = {}) {
   if (!inset) return { rail: 0, inset: null, main: { x: 0, y: 0, w: width, h: height } }
   const w = Math.round(Math.min(width * .46, Math.max(200, width * rail)))
-  const h = Math.round(Math.min(height * .66, Math.max(120, w / 1.72)))
+  // Leave room below the inset for both coaching lines and the panel margins.
+  const captionRoom = Math.min(166, height * .5)
+  const h = Math.round(Math.min(height * .66, height - captionRoom, Math.max(120, w / 1.72)))
   return {
     rail: w,
     main: { x: 0, y: 0, w: width - w, h: height },
@@ -143,7 +145,7 @@ export async function createStage({ canvas, modelUrl = 'assets/bocchi.bin', qual
   }
 
   const camera = new T.PerspectiveCamera(29, 1, .011, 15)
-  function renderView(id, rect, { free = null } = {}) {
+  function renderView(id, rect, { compact = false, free = null } = {}) {
     const view = viewById(id)
     const ratio = rect.w / rect.h
     const f = pose, hand = handAt(clock)
@@ -156,6 +158,8 @@ export async function createStage({ canvas, modelUrl = 'assets/bocchi.bin', qual
       framing.pelvis = rig.names.pelvis.getWorldPosition(V())
     }
     const base = view.frame(framing)
+    // Short landscape stages need enough vertical span for the entire hand.
+    if (compact && !view.fullFigure && ratio > 2.55) base.span *= ratio / 2.55
     const spin = free ?? orbit.of(view.id)
     const { target, dir, up, span } = orbitFrame(base, spin, view.world ? 1 : f.scale)
     camera.up.copy(up); camera.aspect = ratio; camera.fov = base.fov
@@ -185,7 +189,7 @@ export async function createStage({ canvas, modelUrl = 'assets/bocchi.bin', qual
   }
 
   // Rects are top-origin, matching the overlay canvas and the DOM panels.
-  function render({ main, inset = null, t, rail = .34, free = null } = {}) {
+  function render({ main, inset = null, t, rail = .34, compact = false, free = null } = {}) {
     poseAt(t)
     const rects = frameRects(width, height, { inset, rail })
     renderer.setScissorTest(false)
@@ -193,7 +197,7 @@ export async function createStage({ canvas, modelUrl = 'assets/bocchi.bin', qual
     renderer.setScissorTest(true)
     const views = {}
     // The inset last so it sits on top of the full-size main pass.
-    views[main] = renderView(main, rects.main, { free })
+    views[main] = renderView(main, rects.main, { compact, free })
     if (inset) views[inset] = renderView(inset, rects.inset)
     renderer.setScissorTest(false)
     return { views, rects }
